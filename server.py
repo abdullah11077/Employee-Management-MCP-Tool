@@ -29,7 +29,8 @@ mcp = FastMCP(
     instructions=(
         "Tools for reading and managing employee records stored in a local SQLite database. "
         "Use list_departments to see valid department names before creating or moving employees. "
-        "Resources (employees://...) expose the same data read-only."
+        "Resources (employees://...) expose the same data read-only; prompts provide ready-made "
+        "reports and an onboarding checklist."
     ),
 )
 
@@ -186,6 +187,95 @@ def employee_resource(employee_id: str) -> str:
 def department_resource(department: str) -> str:
     name, employees = _resource_call(db.get_employees_by_department, unquote(department))
     return _json({"department": name, "count": len(employees), "employees": employees})
+
+
+# ---------------------------------------------------------------------------
+# Prompts: ready-made templates the user picks from a menu / slash command.
+# They embed current data and tell Claude which tools to use. They never
+# change data themselves.
+# ---------------------------------------------------------------------------
+
+def _prompt_error(message: str) -> ValueError:
+    # FastMCP 1.x wraps any exception raised while rendering a prompt as
+    # "Error rendering prompt <name>: <message>", so the real reason is preserved.
+    return ValueError(message)
+
+
+def _prompt_call(fn, *args):
+    try:
+        return fn(*args)
+    except db.ValidationError as exc:
+        raise _prompt_error(str(exc)) from None
+
+
+@mcp.prompt(name="salary_report", title="Salary Report")
+def salary_report() -> str:
+    """Write a salary report for the whole company, broken down by department."""
+    stats = _prompt_call(db.salary_stats_by_department)
+    return (
+        "Write a concise salary report for the company using the data below.\n"
+        "Include: a table per department (headcount, lowest, average, highest and total salary), "
+        "the company-wide totals and average, which departments pay the most and least, "
+        "and any notable gaps or outliers. If you need individual records, use the "
+        "filter_employees_by_salary or get_employees_by_department tools.\n\n"
+        f"Salary statistics by department:\n```json\n{_json(stats)}\n```"
+    )
+
+
+@mcp.prompt(name="department_summary", title="Department Summary")
+def department_summary(
+    department: Annotated[str, Field(description="Department name, e.g. Engineering")],
+) -> str:
+    """Summarise one department: its staff, salaries and tenure."""
+    name, employees = _prompt_call(db.get_employees_by_department, department)
+    return (
+        f"Give me a short summary of the {name} department using the data below: "
+        "headcount, everyone's role-relevant details (name, email, hire date), salary range and "
+        "average, and the longest- and most recently-hired people. Present the staff as a table.\n\n"
+        f"{name} employees:\n```json\n{_json(employees)}\n```"
+    )
+
+
+@mcp.prompt(name="onboard_employee", title="Onboard New Employee")
+def onboard_employee(
+    name: Annotated[str, Field(description="Full name of the new employee")],
+    email: Annotated[str, Field(description="Work email address")],
+    department: Annotated[str, Field(description="Department to join, e.g. Finance")],
+    salary: Annotated[str, Field(description="Annual salary, e.g. 70000")],
+) -> str:
+    """Guide Claude through checking and creating a new employee record."""
+    departments = ", ".join(d["name"] for d in _prompt_call(db.list_departments))
+    return (
+        "I want to add a new employee with these details:\n"
+        f"- Name: {name}\n- Email: {email}\n- Department: {department}\n- Salary: {salary}\n\n"
+        "Before creating anything:\n"
+        f"1. Check the department is one of: {departments}. If not, ask me which one I meant.\n"
+        "2. Check the salary is a valid non-negative number and the email looks valid.\n"
+        "3. Show me the details you are about to save and wait for my confirmation.\n"
+        "After I confirm, call the create_employee tool, then show me the new employee's record and ID."
+    )
+
+
+@mcp.prompt(name="compare_departments", title="Compare Departments")
+def compare_departments(
+    department_a: Annotated[str, Field(description="First department, e.g. Engineering")],
+    department_b: Annotated[str, Field(description="Second department, e.g. Sales")],
+) -> str:
+    """Compare headcount and pay between two departments."""
+    name_a, emps_a = _prompt_call(db.get_employees_by_department, department_a)
+    name_b, emps_b = _prompt_call(db.get_employees_by_department, department_b)
+    if name_a == name_b:
+        raise _prompt_error("Choose two different departments to compare.")
+    stats = {s["department"]: s for s in _prompt_call(db.salary_stats_by_department)}
+    return (
+        f"Compare the {name_a} and {name_b} departments using the data below. Cover headcount, "
+        "lowest / average / highest / total salary, and how experienced each team is (hire dates). "
+        "Finish with a short table and two or three key takeaways.\n\n"
+        f"{name_a} statistics:\n```json\n{_json(stats[name_a])}\n```\n"
+        f"{name_a} employees:\n```json\n{_json(emps_a)}\n```\n\n"
+        f"{name_b} statistics:\n```json\n{_json(stats[name_b])}\n```\n"
+        f"{name_b} employees:\n```json\n{_json(emps_b)}\n```"
+    )
 
 
 def main() -> None:
