@@ -7,14 +7,16 @@ All logging goes to stderr: stdout is reserved for the MCP protocol.
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from typing import Annotated, Any
+from urllib.parse import unquote
 
 from pydantic import Field
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.fastmcp.exceptions import ResourceError, ToolError
 from mcp.types import ToolAnnotations
 
 import database as db
@@ -26,7 +28,8 @@ mcp = FastMCP(
     name="employee-management",
     instructions=(
         "Tools for reading and managing employee records stored in a local SQLite database. "
-        "Use list_departments to see valid department names before creating or moving employees."
+        "Use list_departments to see valid department names before creating or moving employees. "
+        "Resources (employees://...) expose the same data read-only."
     ),
 )
 
@@ -122,6 +125,67 @@ def list_departments() -> dict[str, Any]:
     """List all departments with their location and number of employees."""
     departments = _run(db.list_departments)
     return {"count": len(departments), "departments": departments}
+
+
+# ---------------------------------------------------------------------------
+# Resources: read-only data the user can attach to a conversation as context.
+# ---------------------------------------------------------------------------
+
+def _json(data: Any) -> str:
+    return json.dumps(data, indent=2, ensure_ascii=False)
+
+
+def _resource_call(fn, *args):
+    """Like _run, but raises ResourceError so clients get a proper 'resource not found'."""
+    try:
+        return fn(*args)
+    except db.ValidationError as exc:
+        raise ResourceError(str(exc)) from None
+    except Exception as exc:
+        log.exception("Database error")
+        raise ResourceError(f"Database error: {exc}") from None
+
+
+@mcp.resource("employees://all", name="all_employees", title="All Employees",
+              description="Every employee record as JSON.", mime_type="application/json")
+def all_employees_resource() -> str:
+    employees = _resource_call(db.get_all_employees)
+    return _json({"count": len(employees), "employees": employees})
+
+
+@mcp.resource("employees://departments", name="departments", title="Departments",
+              description="All departments with location and headcount, as JSON.", mime_type="application/json")
+def departments_resource() -> str:
+    departments = _resource_call(db.list_departments)
+    return _json({"count": len(departments), "departments": departments})
+
+
+@mcp.resource("employees://salary-stats", name="salary_stats", title="Salary Statistics",
+              description="Headcount and min / average / max / total salary per department, as JSON.",
+              mime_type="application/json")
+def salary_stats_resource() -> str:
+    return _json({"departments": _resource_call(db.salary_stats_by_department)})
+
+
+@mcp.resource("employees://employee/{employee_id}", name="employee_by_id", title="Employee by ID",
+              description="One employee's record, e.g. employees://employee/3", mime_type="application/json")
+def employee_resource(employee_id: str) -> str:
+    if not employee_id.isdigit() or int(employee_id) < 1:
+        raise ResourceError(f"Employee id must be a positive whole number, got '{employee_id}'.")
+    employee = _resource_call(db.get_employee, int(employee_id))
+    if employee is None:
+        raise ResourceError(f"No employee found with id {employee_id}.")
+    return _json(employee)
+
+
+@mcp.resource("employees://department/{department}", name="employees_by_department",
+              title="Employees by Department",
+              description="Employees of one department, e.g. employees://department/Engineering "
+                          "(use %20 for spaces: employees://department/Human%20Resources).",
+              mime_type="application/json")
+def department_resource(department: str) -> str:
+    name, employees = _resource_call(db.get_employees_by_department, unquote(department))
+    return _json({"department": name, "count": len(employees), "employees": employees})
 
 
 def main() -> None:
