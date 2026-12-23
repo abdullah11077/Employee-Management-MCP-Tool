@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Employee Management MCP: Architecture</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #1d2733; font: 8.4pt/1.32 "Segoe UI", Arial, sans-serif;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { width: 210mm; height: 297mm; padding: 11mm 12mm 9mm; margin: 0 auto; }
+  h1 { font-size: 17pt; line-height: 1.15; margin: 0 0 1.2mm; font-weight: 600; }
+  .lead { margin: 0 0 3mm; font-size: 9.2pt; color: #46535f; }
+  svg { display: block; width: 100%; height: auto; margin-bottom: 2.5mm; }
+  h2 { font-size: 10pt; margin: 3mm 0 .8mm; font-weight: 600; color: #0b5c6b; }
+  h2 span { font-weight: 400; font-size: 8.4pt; color: #46535f; margin-left: 1.5mm; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-weight: 600; font-size: 7.8pt; color: #46535f; border-bottom: 1px solid #7d8b97; padding: .5mm 2mm .5mm 0; }
+  td { vertical-align: top; border-bottom: 1px solid #dfe5e9; padding: .75mm 2mm .75mm 0; }
+  th:nth-child(1) { width: 53mm; } th:nth-child(2) { width: 52mm; }
+  code { font: 7.9pt Consolas, monospace; }
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin-top: 3mm; }
+  .notes h2 { margin-top: 0; }
+  .notes p { margin: 0 0 .8mm; }
+</style>
+</head>
+<body>
+<main>
+<h1>Employee Management MCP: architecture</h1>
+<p class="lead">A local Python server that lets Claude read and update employee records in plain language. Claude never touches the database directly; every request goes through the server.</p>
+
+<svg viewBox="0 0 930 262" role="img" aria-label="Flow: user to Claude to server.py to database.py to employees.db, and the result back" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b5c6b"/></marker>
+  </defs>
+  <rect x="352" y="8" width="570" height="212" rx="8" fill="#f1f6f7" stroke="#b9cdd2"/>
+  <text x="366" y="28" font-size="12.5" fill="#46535f">Python process on your PC, started by Claude</text>
+
+  <g fill="#fff" stroke="#0b5c6b" stroke-width="1.4">
+    <rect x="8" y="78" width="82" height="84" rx="6"/>
+    <rect x="166" y="78" width="110" height="84" rx="6"/>
+    <rect x="368" y="42" width="166" height="164" rx="6"/>
+    <rect x="606" y="78" width="126" height="84" rx="6"/>
+    <path d="M800 88v64c0 7 24 12 54 12s54-5 54-12V88"/><ellipse cx="854" cy="88" rx="54" ry="11"/>
+  </g>
+  <g text-anchor="middle" fill="#1d2733">
+    <text x="49" y="116" font-size="15" font-weight="600">User</text>
+    <text x="49" y="136" font-size="12">asks</text>
+    <text x="221" y="110" font-size="15" font-weight="600">Claude</text>
+    <text x="221" y="129" font-size="12">Desktop or Code</text>
+    <text x="221" y="146" font-size="12">(MCP client)</text>
+    <text x="451" y="64" font-size="15" font-weight="600">server.py</text>
+    <text x="669" y="104" font-size="15" font-weight="600">database.py</text>
+    <text x="669" y="125" font-size="12">checks input,</text>
+    <text x="669" y="142" font-size="12">runs the SQL</text>
+    <text x="854" y="121" font-size="14" font-weight="600">employees.db</text>
+    <text x="854" y="138" font-size="11.5">departments</text>
+    <text x="854" y="153" font-size="11.5">employees</text>
+  </g>
+  <g fill="#dcebee"><rect x="380" y="76" width="142" height="36" rx="4"/><rect x="380" y="118" width="142" height="36" rx="4"/><rect x="380" y="160" width="142" height="36" rx="4"/></g>
+  <g font-size="12.5" fill="#1d2733">
+    <text x="389" y="91" font-weight="600">7 tools</text><text x="389" y="106" font-size="11.5">Claude chooses</text>
+    <text x="389" y="133" font-weight="600">5 resources</text><text x="389" y="148" font-size="11.5">user attaches</text>
+    <text x="389" y="175" font-weight="600">4 prompts</text><text x="389" y="190" font-size="11.5">user picks</text>
+  </g>
+  <g stroke="#0b5c6b" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M92 108H163" marker-end="url(#a)"/><path d="M164 134H93" marker-end="url(#a)"/>
+    <path d="M278 108H365" marker-end="url(#a)"/><path d="M366 134H279" marker-end="url(#a)"/>
+    <path d="M536 108H603" marker-end="url(#a)"/><path d="M604 134H537" marker-end="url(#a)"/>
+    <path d="M734 108H797" marker-end="url(#a)"/><path d="M798 134H735" marker-end="url(#a)"/>
+  </g>
+  <g font-size="11.5" fill="#46535f" text-anchor="middle">
+    <text x="128" y="100">question</text><text x="128" y="151">answer</text>
+    <text x="314" y="100">request</text><text x="314" y="151">JSON result</text>
+    <text x="570" y="100">call</text><text x="570" y="151">records</text>
+    <text x="766" y="100">SQL</text><text x="766" y="151">rows</text>
+  </g>
+  <text x="8" y="246" font-size="13" fill="#1d2733"><tspan font-weight="600">Example:</tspan> “Who works in Finance?” → Claude calls get_employees_by_department → SQL query → 2 records → Claude writes the answer.</text>
+</svg>
+
+<h2>Tools<span>actions Claude calls by itself</span></h2>
+<table>
+<tr><th>Name</th><th>What it does</th><th>Why it exists</th></tr>
+<tr><td><code>get_all_employees</code></td><td>Lists every employee</td><td>Answers company-wide questions in one call</td></tr>
+<tr><td><code>get_employees_by_department</code></td><td>Lists one department’s employees</td><td>Returns only the relevant team, not the full list</td></tr>
+<tr><td><code>get_employee_by_id</code></td><td>Returns one employee</td><td>IDs are unique and names may not be, so this is the exact lookup</td></tr>
+<tr><td><code>filter_employees_by_salary</code></td><td>Finds salaries in a min–max range</td><td>The database does the comparison, so Claude does not have to</td></tr>
+<tr><td><code>create_employee</code></td><td>Adds an employee</td><td>Checks email, department, salary and date before saving</td></tr>
+<tr><td><code>update_employee</code></td><td>Changes name, department or salary</td><td>One tool covers all three; fields left out stay unchanged</td></tr>
+<tr><td><code>list_departments</code></td><td>Lists departments and headcount</td><td>Gives Claude the valid names before it creates or moves anyone</td></tr>
+</table>
+
+<h2>Resources<span>read-only data the user attaches to a chat; all start with <code>employees://</code></span></h2>
+<table>
+<tr><th>Address</th><th>What it contains</th><th>Why it exists</th></tr>
+<tr><td><code>all</code></td><td>Every employee</td><td>Gives Claude the full list as context, with no tool call</td></tr>
+<tr><td><code>departments</code></td><td>Departments and headcount</td><td>Quick reference for the company structure</td></tr>
+<tr><td><code>salary-stats</code></td><td>Min, average, max, total per department</td><td>Figures are worked out in SQL and carry no names</td></tr>
+<tr><td><code>employee/{employee_id}</code></td><td>One employee</td><td>Attaches a single record without exposing the others</td></tr>
+<tr><td><code>department/{department}</code></td><td>One department’s employees</td><td>Keeps the chat focused on one team</td></tr>
+</table>
+
+<h2>Prompts<span>ready-made requests the user picks from a menu</span></h2>
+<table>
+<tr><th>Name</th><th>What it does</th><th>Why it exists</th></tr>
+<tr><td><code>salary_report</code></td><td>Company pay report by department</td><td>Same report structure each time, with current figures</td></tr>
+<tr><td><code>department_summary</code></td><td>Overview of one team</td><td>Saves writing out the same request for each team</td></tr>
+<tr><td><code>compare_departments</code></td><td>Compares two teams</td><td>Loads both teams’ data together for a like-for-like view</td></tr>
+<tr><td><code>onboard_employee</code></td><td>Guides adding a new employee</td><td>Tells Claude to check details and ask you before saving</td></tr>
+</table>
+
+<div class="notes">
+<div><h2>Design choices</h2>
+<p><b>Local connection (stdio):</b> no network port or hosting needed.</p>
+<p><b>Two layers:</b> tools, resources and prompts share one set of database code and rules.</p>
+<p><b>SQLite:</b> a single file, with no database server to install.</p></div>
+<div><h2>Current limits</h2>
+<p><b>No login or roles:</b> anyone who can use the server can see and change every salary.</p>
+<p><b>No delete tool:</b> records can be added and changed, not removed.</p>
+<p><b>No change history:</b> old values are not kept in the database.</p></div>
+</div>
+</main>
+</body>
+</html>
