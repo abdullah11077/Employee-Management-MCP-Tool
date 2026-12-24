@@ -93,6 +93,15 @@ Then type `/mcp` inside Claude Code to see the server and its tools.
 
 After changing `server.py`, reconnect the server with `/mcp` → `employee-management` → **Reconnect**, or start a new session.
 
+## Use from your own chatbot (client.py)
+
+`client.py` is an MCP client that starts `server.py` itself. With the virtual environment active:
+
+    python client.py          # interactive: tools, call, resources, read, prompts, prompt
+
+In code, use `EmployeeClient`: give `tools_for_llm()` to your LLM and run its tool requests with `call_tool()`.
+It is read-only by default; create and update need `EmployeeClient(allow_write=True)` (command line: `--write`).
+
 ## Example prompts
 
 - "Show me all employees."
