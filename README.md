@@ -93,14 +93,120 @@ Then type `/mcp` inside Claude Code to see the server and its tools.
 
 After changing `server.py`, reconnect the server with `/mcp` → `employee-management` → **Reconnect**, or start a new session.
 
-## Use from your own chatbot (client.py)
+## MCP client (client.py)
 
-`client.py` is an MCP client that starts `server.py` itself. With the virtual environment active:
+`client.py` is an MCP client. It starts `server.py` itself, so you do not need to run the server separately.
+It does not understand plain-language questions: you give it a command, or connect it to an LLM in your chatbot.
 
-    python client.py          # interactive: tools, call, resources, read, prompts, prompt
+### Start
 
-In code, use `EmployeeClient`: give `tools_for_llm()` to your LLM and run its tool requests with `call_tool()`.
-It is read-only by default; create and update need `EmployeeClient(allow_write=True)` (command line: `--write`).
+From the project folder:
+
+    uv run client.py
+
+or, with the virtual environment active, `python client.py`. Type commands at the `>` prompt and `exit` to quit.
+
+### Protect your data first
+
+The client uses the real database, `employees.db`. To practise on a throw-away copy with sample data, set this in
+PowerShell before starting (and remove it afterwards):
+
+    $env:EMPLOYEE_DB_PATH = "$env:TEMP\client-test.db"
+    uv run client.py
+    Remove-Item Env:EMPLOYEE_DB_PATH
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `tools` | List the tools and their parameter names |
+| `call NAME {JSON}` | Run a tool |
+| `resources` | List the resource addresses |
+| `read URI` | Read a resource |
+| `prompts` | List the prompts and their parameter names |
+| `prompt NAME {JSON}` | Show the text of a prompt |
+| `help` | Show the command list |
+| `exit` | Quit |
+
+### How to pass parameters
+
+Parameters go after the name as one JSON object: `{"parameter_name": value}`.
+
+- Parameter names and text values use double quotes: `{"department": "Finance"}`
+- Numbers have no quotes or commas: `{"employee_id": 3}`
+- Separate several parameters with commas: `{"min_salary": 60000, "max_salary": 90000}`
+- Leave the JSON out when there are no parameters: `call list_departments`
+
+`call get_employee_by_id 3` does **not** work; write `call get_employee_by_id {"employee_id": 3}`.
+
+### Tools
+
+| Tool | Parameters (`?` = optional) | Example |
+|---|---|---|
+| `get_all_employees` | none | `call get_all_employees` |
+| `list_departments` | none | `call list_departments` |
+| `get_employee_by_id` | `employee_id` | `call get_employee_by_id {"employee_id": 3}` |
+| `get_employees_by_department` | `department` | `call get_employees_by_department {"department": "Finance"}` |
+| `filter_employees_by_salary` | `min_salary?`, `max_salary?` (at least one) | `call filter_employees_by_salary {"min_salary": 90000}` |
+| `create_employee` | `name`, `email`, `department`, `salary`, `hire_date?` (YYYY-MM-DD, default today) | see below |
+| `update_employee` | `employee_id`, `name?`, `department?`, `salary?` | see below |
+
+### Create and update
+
+These change data, so start the client with `--write`:
+
+    uv run client.py --write
+
+Then:
+
+    call create_employee {"name": "Test Person", "email": "test.person@example.com", "department": "Finance", "salary": 70000}
+    call update_employee {"employee_id": 3, "department": "Marketing", "salary": 85000}
+
+The email must be new, and the department must already exist. `tools` lists these two only with `--write`.
+
+### Resources
+
+    read employees://all
+    read employees://departments
+    read employees://salary-stats
+    read employees://employee/3
+    read employees://department/Sales
+
+Replace `{employee_id}` or `{department}` with a real value. For a name with a space, use `%20`:
+`read employees://department/Human%20Resources`
+
+### Prompts
+
+The client prints the prompt text; your chatbot sends that text to its LLM.
+
+    prompt salary_report
+    prompt department_summary {"department": "Sales"}
+    prompt compare_departments {"department_a": "Engineering", "department_b": "Sales"}
+    prompt onboard_employee {"name": "Test Person", "email": "test.person@example.com", "department": "Finance", "salary": "70000"}
+
+Prompt values are always text, so `salary` is quoted here.
+
+### One command without the `>` prompt
+
+    uv run client.py tools
+    uv run client.py read employees://salary-stats
+    uv run client.py call get_employee_by_id '{\"employee_id\": 3}'
+
+In Windows PowerShell, wrap the JSON in single quotes and write each double quote as `\"`.
+
+### In your own chatbot
+
+```python
+from client import EmployeeClient
+
+async with EmployeeClient() as client:          # EmployeeClient(allow_write=True) to create or update
+    tools = client.tools_for_llm()              # give these to your LLM
+    rows = await client.call_tool("get_employees_by_department", {"department": "Finance"})
+    stats = await client.read_resource("employees://salary-stats")
+    text = await client.get_prompt("department_summary", {"department": "Sales"})
+```
+
+Set `CLIENT_LOG=1` to see the server's log lines when something goes wrong.
 
 ## Example prompts
 
